@@ -9,6 +9,9 @@ on:
     branches: ["**"]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     # Pinned: windows-latest rolled to an image with VS 18, which node-gyp can't
@@ -56,3 +59,21 @@ jobs:
           path: |
             dist/*.exe
             dist/*.zip
+
+      # Publish a test release straight from the runner so there are direct,
+      # login-free download links (no shuffling 600MB through a remote box).
+      - name: Publish test release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete win-audio-fix --yes --cleanup-tag 2>$null
+          $global:LASTEXITCODE = 0
+          $assets = @()
+          $assets += (Get-ChildItem dist/*.zip -ErrorAction SilentlyContinue).FullName
+          $assets += (Get-ChildItem dist/*.exe -ErrorAction SilentlyContinue).FullName
+          $assets += "native/winloopback/build/Release/winloopback.node"
+          gh release create win-audio-fix `
+            --target fix/windows-perprocess-audio `
+            --title "Windows per-process audio fix (test build)" `
+            --notes "Test build of the per-process WASAPI loopback fix. Portable: download the .zip, extract, run GoofCord.exe. Requires Windows 10 build 20348+ / Windows 11. Default share-audio mode is 'Everything except GoofCord'." `
+            @assets
