@@ -14,7 +14,8 @@
             "NOMINMAX"
           ],
           "libraries": [
-            "ole32.lib"
+            "ole32.lib",
+            "Mmdevapi.lib"
           ],
           "msvs_settings": {
             "VCCLCompilerTool": {

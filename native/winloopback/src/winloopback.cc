@@ -33,6 +33,7 @@
 #include <vector>
 
 #pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "Mmdevapi.lib")
 
 using Microsoft::WRL::ComPtr;
 using Microsoft::WRL::RuntimeClass;
