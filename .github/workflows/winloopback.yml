@@ -1,0 +1,56 @@
+name: Build (winloopback)
+
+# Builds the native Windows per-process audio loopback addon against the Electron
+# ABI and packages GoofCord for Windows x64 (NSIS installer + portable zip).
+# The runner (windows-latest) ships MSVC + the Windows SDK, which this dev box lacks.
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install root dependencies
+        run: bun install
+
+      - name: Build native winloopback addon (Electron ABI)
+        working-directory: native/winloopback
+        run: |
+          npm install --ignore-scripts
+          npx node-gyp rebuild --runtime=electron --target=43.1.1 --dist-url=https://electronjs.org/headers --arch=x64
+
+      - name: Upload native addon artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: winloopback-node
+          path: native/winloopback/build/Release/winloopback.node
+
+      - name: Package GoofCord (Windows x64, NSIS + zip)
+        run: bunx electron-builder --win --x64 --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Upload packaged app
+        uses: actions/upload-artifact@v4
+        with:
+          name: goofcord-windows-x64
+          path: |
+            dist/*.exe
+            dist/*.zip

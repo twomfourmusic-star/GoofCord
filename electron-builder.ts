@@ -40,7 +40,19 @@ export const config: Configuration = {
 				target: "NSIS",
 				arch: ["x64", "ia32", "arm64"],
 			},
-		]
+			{
+				target: "zip",
+				arch: ["x64"],
+			},
+		],
+		// Native per-process audio loopback addon (built separately, see
+		// .github/workflows/winloopback.yml). Loaded at runtime from resources/winloopback/.
+		extraResources: [
+			{
+				from: "native/winloopback/build/Release/winloopback.node",
+				to: "winloopback/winloopback.node",
+			},
+		],
 	},
 	mac: {
 		category: "public.app-category.social-networking",

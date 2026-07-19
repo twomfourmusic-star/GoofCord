@@ -23,10 +23,17 @@ export interface ScreenshareSettings {
 	contentHint: "motion" | "detail";
 }
 
+interface WinAudioSession {
+	processId: number;
+	displayName: string;
+}
+
 interface ScreensharePayload {
 	sources: IPCSource[] | null;
 	audioNodes: ShareableNode[];
 	isPatchcord: boolean;
+	winAudioSessions?: WinAudioSession[];
+	isWinLoopback?: boolean;
 }
 
 const DISPLAY_MODES = {
@@ -44,6 +51,10 @@ const CONTROL_ICONS: Record<string, string> = {
 };
 
 let isPatchcordMode = false;
+let isWinLoopbackMode = false;
+// Both Linux (patchcord) and Windows (winloopback) use the advanced none/system/app UI.
+let advancedAudio = false;
+let audioApps: Array<{ processId: number; displayName: string }> = [];
 let isRefreshing = false;
 
 const escapeMap: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -118,7 +129,7 @@ function getFormSettings(): ScreenshareSettings | null {
 
 	let audioConfig: AudioConfig = { mode: "none", pids: [] };
 
-	if (isPatchcordMode) {
+	if (advancedAudio) {
 		audioConfig.mode = (document.querySelector<HTMLInputElement>('input[name="audioMode"]:checked')?.value as AudioConfig["mode"]) ?? "none";
 		audioConfig.pids = Array.from(document.querySelectorAll<HTMLInputElement>("#audio-apps-list input:checked")).map((el) => Number(el.value));
 	} else if ($<HTMLInputElement>("audio-share-checkbox").checked) {
@@ -149,15 +160,16 @@ async function refreshData() {
 	btn.classList.add("spinning");
 
 	try {
-		const { sources, audioNodes } = (await ipcRenderer.invoke("refreshScreenshareSources")) as ScreensharePayload;
+		const payload = (await ipcRenderer.invoke("refreshScreenshareSources")) as ScreensharePayload;
 
-		if (sources) {
-			$("sources-list").innerHTML = sources.map(createSourceItemHtml).join("");
+		if (payload.sources) {
+			$("sources-list").innerHTML = payload.sources.map(createSourceItemHtml).join("");
 		}
 
-		if (isPatchcordMode) {
+		if (advancedAudio) {
+			audioApps = isWinLoopbackMode ? (payload.winAudioSessions ?? []) : payload.audioNodes;
 			const selectedPids = Array.from(document.querySelectorAll<HTMLInputElement>("#audio-apps-list input:checked")).map((el) => Number(el.value));
-			$("audio-apps-list").innerHTML = renderAudioApps(audioNodes, selectedPids);
+			$("audio-apps-list").innerHTML = renderAudioApps(audioApps as ShareableNode[], selectedPids);
 		}
 	} catch (err) {
 		console.error("[Screenshare] Failed to refresh sources:", err);
@@ -176,6 +188,9 @@ async function init() {
 
 	const payload = (await ipcRenderer.invoke("refreshScreenshareSources")) as ScreensharePayload;
 	isPatchcordMode = payload.isPatchcord;
+	isWinLoopbackMode = !isPatchcordMode && !!payload.isWinLoopback;
+	advancedAudio = isPatchcordMode || isWinLoopbackMode;
+	audioApps = isWinLoopbackMode ? (payload.winAudioSessions ?? []) : payload.audioNodes;
 
 	$("title-text").textContent = i("screenshare-screenshare");
 	$("subtitle-text").textContent = i("screenshare-subtitle");
@@ -193,16 +208,22 @@ async function init() {
 	$("resolution-group").innerHTML = generateSegmentedControlHtml("resolution", DISPLAY_MODES.Quality, s.resolution);
 	$("framerate-group").innerHTML = generateSegmentedControlHtml("framerate", DISPLAY_MODES.Framerate, s.framerate);
 
-	if (isPatchcordMode) {
+	if (advancedAudio) {
 		$("linux-audio-section").style.display = "block";
-		$("linux-audio-title").textContent = i("screenshare-audio-linux-title");
-		$("audio-mode-label").textContent = i("screenshare-audio-mode-label");
+		$("linux-audio-title").textContent = isWinLoopbackMode ? "Audio sharing" : i("screenshare-audio-linux-title");
+		$("audio-mode-label").textContent = isWinLoopbackMode ? "What to share" : i("screenshare-audio-mode-label");
 
-		const audioModeOpts = {
-			[i("screenshare-audio-none")]: "none",
-			[i("screenshare-audio-system")]: "system",
-			[i("screenshare-audio-app")]: "app",
-		};
+		const audioModeOpts = isWinLoopbackMode
+			? {
+					"No audio": "none",
+					"Everything except GoofCord": "system",
+					"Only a chosen app": "app",
+				}
+			: {
+					[i("screenshare-audio-none")]: "none",
+					[i("screenshare-audio-system")]: "system",
+					[i("screenshare-audio-app")]: "app",
+				};
 
 		const modeGroup = $("audio-mode-group");
 		modeGroup.innerHTML = generateSegmentedControlHtml("audioMode", audioModeOpts, s.audioConfig.mode);
@@ -215,6 +236,19 @@ async function init() {
 
 		const updateAppListVisibility = () => {
 			const currentMode = document.querySelector<HTMLInputElement>('input[name="audioMode"]:checked')?.value || "none";
+
+			if (isWinLoopbackMode) {
+				// On Windows the app list is only relevant when capturing a single app.
+				// "system" already excludes GoofCord automatically, so no list is needed.
+				const show = currentMode === "app";
+				appsContainer.style.display = show ? "flex" : "none";
+				if (show) {
+					appsLabel.textContent = "Application to share";
+					appsDesc.textContent = "Only the first checked app's audio is sent to viewers.";
+				}
+				return;
+			}
+
 			const isNone = currentMode === "none";
 			appsContainer.style.display = isNone ? "none" : "flex";
 
@@ -238,7 +272,7 @@ async function init() {
 		});
 
 		updateAppListVisibility();
-		$("audio-apps-list").innerHTML = renderAudioApps(payload.audioNodes, s.audioConfig.pids);
+		$("audio-apps-list").innerHTML = renderAudioApps(audioApps as ShareableNode[], s.audioConfig.pids);
 	} else {
 		$("standard-audio-section").style.display = "block";
 		$("audio-toggle-label").textContent = i("screenshare-audio-capture");

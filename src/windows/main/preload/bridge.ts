@@ -42,6 +42,13 @@ const api = {
 	openSettingsWindow: () => invoke("settings:createSettingsWindow"),
 	setBadgeCount: (count: number) => invoke("dynamicIcon:setBadgeCount", count),
 	stopPatchcord: () => invoke("patchcord:stopPatchcord"),
+	// Windows per-process audio loopback: PCM streamed from the main process.
+	winLoopback: {
+		onStart: (callback: (format: { sampleRate: number; channels: number; mode: string }) => void) => ipcRenderer.on("winLoopback:start", (_event, format) => callback(format)),
+		onData: (callback: (chunk: Uint8Array) => void) => ipcRenderer.on("winLoopback:data", (_event, chunk) => callback(chunk)),
+		onStop: (callback: () => void) => ipcRenderer.on("winLoopback:stop", () => callback()),
+		stopCapture: () => ipcRenderer.invoke("winLoopback:stopCapture"),
+	},
 	isVencordPresent: () => isVencordPresent,
 	onInvidiousConfigChanged: (callback: () => void) => ipcRenderer.on("invidiousConfigChanged", callback),
 	openQuickCssWindow: () => invoke("quickCssFix:createQuickCssWindow"),
