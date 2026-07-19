@@ -72,6 +72,11 @@ jobs:
           $assets += (Get-ChildItem dist/*.zip -ErrorAction SilentlyContinue).FullName
           $assets += (Get-ChildItem dist/*.exe -ErrorAction SilentlyContinue).FullName
           $assets += "native/winloopback/build/Release/winloopback.node"
+          # Renderer bundle rebuilt from this branch's source (contains the audio-injection
+          # half of the fix). GoofCord loads postVencord.js from a URL at runtime, so users
+          # point their PostVencord asset URL at this file.
+          $assets += "assets/postVencord.js"
+          $assets += "assets/preVencord.js"
           gh release create win-audio-fix `
             --target fix/windows-perprocess-audio `
             --title "Windows per-process audio fix (test build)" `
