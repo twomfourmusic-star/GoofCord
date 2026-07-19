@@ -44,14 +44,15 @@ class WinLoopbackSink {
 		if (this.destroyed) return;
 		const f32 = chunk instanceof Float32Array ? chunk : new Float32Array(chunk.buffer, chunk.byteOffset, Math.floor(chunk.byteLength / 4));
 		for (let i = 0; i < f32.length; i++) {
+			if (this.filled >= this.capacity) {
+				// Overflow: drop the oldest whole frame to keep latency bounded and
+				// preserve L/R alignment (dropping single samples would flip channels).
+				this.readPos = (this.readPos + this.channels) % this.capacity;
+				this.filled -= this.channels;
+			}
 			this.ring[this.writePos] = f32[i];
 			this.writePos = (this.writePos + 1) % this.capacity;
-			if (this.filled < this.capacity) {
-				this.filled++;
-			} else {
-				// Overflow: drop the oldest sample to keep latency bounded.
-				this.readPos = (this.readPos + 1) % this.capacity;
-			}
+			this.filled++;
 		}
 	}
 

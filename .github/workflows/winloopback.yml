@@ -11,7 +11,9 @@ on:
 
 jobs:
   build:
-    runs-on: windows-latest
+    # Pinned: windows-latest rolled to an image with VS 18, which node-gyp can't
+    # detect. windows-2022 gives a deterministic VS 2022 toolchain.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +36,7 @@ jobs:
         working-directory: native/winloopback
         run: |
           npm install --ignore-scripts
-          npx node-gyp rebuild --runtime=electron --target=43.1.1 --dist-url=https://electronjs.org/headers --arch=x64
+          npx node-gyp rebuild --runtime=electron --target=43.1.1 --dist-url=https://electronjs.org/headers --arch=x64 --msvs_version=2022
 
       - name: Upload native addon artifact
         uses: actions/upload-artifact@v4

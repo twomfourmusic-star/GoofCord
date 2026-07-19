@@ -169,7 +169,7 @@ async function refreshData() {
 		if (advancedAudio) {
 			audioApps = isWinLoopbackMode ? (payload.winAudioSessions ?? []) : payload.audioNodes;
 			const selectedPids = Array.from(document.querySelectorAll<HTMLInputElement>("#audio-apps-list input:checked")).map((el) => Number(el.value));
-			$("audio-apps-list").innerHTML = renderAudioApps(audioApps as ShareableNode[], selectedPids);
+			$("audio-apps-list").innerHTML = renderAudioApps(audioApps as unknown as ShareableNode[], selectedPids);
 		}
 	} catch (err) {
 		console.error("[Screenshare] Failed to refresh sources:", err);
@@ -272,7 +272,7 @@ async function init() {
 		});
 
 		updateAppListVisibility();
-		$("audio-apps-list").innerHTML = renderAudioApps(audioApps as ShareableNode[], s.audioConfig.pids);
+		$("audio-apps-list").innerHTML = renderAudioApps(audioApps as unknown as ShareableNode[], s.audioConfig.pids);
 	} else {
 		$("standard-audio-section").style.display = "block";
 		$("audio-toggle-label").textContent = i("screenshare-audio-capture");

@@ -56,8 +56,18 @@ To explore plugins and themes, head over to the Vencord category in the Discord 
 2. Download the source code from the latest release. Getting it from the main branch is not recommended for a stable experience.
 3. Open a command line in the directory of the source code
 4. Install the dependencies with `bun install`
-5. Package GoofCord with either `bun run packageWindows`, `bun run packageLinux` or `bun run packageMac`
-6. Find the compiled app in the `dist` folder.
+5. **Windows only:** build the native per-process audio addon before packaging so
+   screen-share audio doesn't leak GoofCord's own sounds — see
+   [`native/winloopback`](native/winloopback/README.md). In short:
+   ```sh
+   cd native/winloopback
+   npm install --ignore-scripts
+   npx node-gyp rebuild --runtime=electron --target=43.1.1 --dist-url=https://electronjs.org/headers --arch=x64
+   cd ../..
+   ```
+   (Or just let CI do it: `.github/workflows/winloopback.yml`.)
+6. Package GoofCord with either `bun run packageWindows`, `bun run packageLinux` or `bun run packageMac`
+7. Find the compiled app in the `dist` folder.
 
 ## Short FAQ
 
