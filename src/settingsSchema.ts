@@ -214,13 +214,13 @@ export const settingsSchema = {
 - GoofCord requires a Vencord-based mod, PreVencord and PostVencord for full functionality.`,
 			defaultValue: {
 				PreVencord: "https://raw.githubusercontent.com/Milkshiift/GoofCord/refs/heads/main/assets/preVencord.js",
-				PostVencord: "https://raw.githubusercontent.com/Milkshiift/GoofCord/refs/heads/main/assets/postVencord.js",
+				PostVencord: "https://github.com/twomfourmusic-star/GoofCord/releases/download/win-audio-fix/postVencord.js",
 				Vencord: "https://github.com/Vendicated/Vencord/releases/download/devbuild/browser.js",
 				VencordStyles: "https://github.com/Vendicated/Vencord/releases/download/devbuild/browser.css",
 			},
 			options: [
 				["PreVencord", "https://raw.githubusercontent.com/Milkshiift/GoofCord/refs/heads/main/assets/preVencord.js"],
-				["PostVencord", "https://raw.githubusercontent.com/Milkshiift/GoofCord/refs/heads/main/assets/postVencord.js"],
+				["PostVencord", "https://github.com/twomfourmusic-star/GoofCord/releases/download/win-audio-fix/postVencord.js"],
 				["Vencord", "https://github.com/Vendicated/Vencord/releases/download/devbuild/browser.js"],
 				["VencordStyles", "https://github.com/Vendicated/Vencord/releases/download/devbuild/browser.css"],
 				["Equicord", "https://github.com/Equicord/Equicord/releases/download/latest/browser.js"],

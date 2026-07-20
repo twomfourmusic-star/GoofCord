@@ -21,13 +21,6 @@ class WinLoopbackSink {
 	private readonly capacity: number;
 	private destroyed = false;
 
-	// --- diagnostics (surfaced via the [SS-DIAG] periodic log) ---
-	private packetsIn = 0;
-	private samplesIn = 0;
-	private framesRendered = 0;
-	private underflows = 0;
-	private peakIn = 0;
-	private diagTimer: ReturnType<typeof setInterval> | undefined;
 	private nudgeTimer: ReturnType<typeof setInterval> | undefined;
 	private gestureHandler: (() => void) | undefined;
 
@@ -45,8 +38,7 @@ class WinLoopbackSink {
 
 		// Belt-and-suspenders: also drive the node through a MUTED gain into the
 		// hardware output. gain=0 means the streamer hears nothing locally, but it
-		// gives the graph a hardware-clocked sink so rendering keeps running even if
-		// the MediaStreamDestination alone wouldn't keep a just-resumed context pulling.
+		// gives the graph a hardware-clocked sink so rendering keeps running.
 		this.silentGain = this.ctx.createGain();
 		this.silentGain.gain.value = 0;
 		this.node.connect(this.silentGain);
@@ -57,10 +49,7 @@ class WinLoopbackSink {
 		// "suspended" -> onaudioprocess never fires -> the injected track is live but
 		// silent. Resume aggressively: immediately, on state change, on a short nudge
 		// timer, and on the next user interaction in this window.
-		this.ctx.onstatechange = () => {
-			console.log(`[SS-DIAG] AudioContext state -> ${this.ctx.state}`);
-			this.ensureRunning();
-		};
+		this.ctx.onstatechange = () => this.ensureRunning();
 		this.ensureRunning();
 
 		this.gestureHandler = () => this.ensureRunning();
@@ -76,9 +65,7 @@ class WinLoopbackSink {
 			}
 		}, 250);
 
-		this.diagTimer = setInterval(() => this.logDiag(), 3000);
-
-		console.log(`[SS-DIAG] WinLoopbackSink created (${this.ctx.sampleRate}Hz x${this.channels}, mode=${format.mode}), ctx.state=${this.ctx.state}`);
+		console.log(`[Screenshare] WinLoopbackSink ready (${this.ctx.sampleRate}Hz x${this.channels}, mode=${format.mode})`);
 	}
 
 	private ensureRunning() {
@@ -91,15 +78,6 @@ class WinLoopbackSink {
 		this.ensureRunning();
 	}
 
-	private logDiag() {
-		const t = this.track;
-		console.log(
-			`[SS-DIAG] ctx=${this.ctx.state} packetsIn=${this.packetsIn} samplesIn=${this.samplesIn} ` +
-				`peakIn=${this.peakIn.toFixed(3)} framesRendered=${this.framesRendered} underflowCbs=${this.underflows} ` +
-				`filled=${this.filled} track=${t ? t.readyState : "none"} muted=${t?.muted} enabled=${t?.enabled}`,
-		);
-	}
-
 	get track(): MediaStreamTrack | undefined {
 		return this.dest.stream.getAudioTracks()[0];
 	}
@@ -107,11 +85,7 @@ class WinLoopbackSink {
 	push(chunk: Uint8Array | Float32Array) {
 		if (this.destroyed) return;
 		const f32 = chunk instanceof Float32Array ? chunk : new Float32Array(chunk.buffer, chunk.byteOffset, Math.floor(chunk.byteLength / 4));
-		this.packetsIn++;
-		this.samplesIn += f32.length;
 		for (let i = 0; i < f32.length; i++) {
-			const a = Math.abs(f32[i]);
-			if (a > this.peakIn) this.peakIn = a;
 			if (this.filled >= this.capacity) {
 				// Overflow: drop the oldest whole frame to keep latency bounded and
 				// preserve L/R alignment (dropping single samples would flip channels).
@@ -131,9 +105,6 @@ class WinLoopbackSink {
 		const chans: Float32Array[] = [];
 		for (let c = 0; c < output.numberOfChannels; c++) chans.push(output.getChannelData(c));
 
-		this.framesRendered += frames;
-		let hadUnderflow = false;
-
 		for (let f = 0; f < frames; f++) {
 			for (let c = 0; c < output.numberOfChannels; c++) {
 				const src = c < this.channels ? c : 0;
@@ -146,18 +117,13 @@ class WinLoopbackSink {
 			if (this.filled >= this.channels) {
 				this.readPos = (this.readPos + this.channels) % this.capacity;
 				this.filled -= this.channels;
-			} else {
-				hadUnderflow = true;
 			}
 		}
-
-		if (hadUnderflow) this.underflows++;
 	}
 
 	destroy() {
 		if (this.destroyed) return;
 		this.destroyed = true;
-		if (this.diagTimer) clearInterval(this.diagTimer);
 		if (this.nudgeTimer) clearInterval(this.nudgeTimer);
 		if (this.gestureHandler) {
 			window.removeEventListener("pointerdown", this.gestureHandler, true);
@@ -189,14 +155,12 @@ export function patchScreenshare() {
 	}
 
 	GoofCord.winLoopback?.onStart((format: LoopbackFormat) => {
-		console.log("[SS-DIAG] winLoopback:start", format);
 		teardownSink();
 		sink = new WinLoopbackSink(format);
 		for (const w of startWaiters.splice(0)) w();
 	});
 	GoofCord.winLoopback?.onData((chunk: Uint8Array) => sink?.push(chunk));
 	GoofCord.winLoopback?.onStop(() => {
-		console.log("[SS-DIAG] winLoopback:stop");
 		teardownSink();
 	});
 
@@ -238,21 +202,9 @@ export function patchScreenshare() {
 		}
 	}
 
-	function logAudioTracks(stage: string, s: MediaStream) {
-		const tracks = s.getAudioTracks();
-		console.log(`[Screenshare] ${stage}: ${tracks.length} audio track(s)`);
-		for (const t of tracks) {
-			console.log(`[Screenshare] ${stage}: audio track label="${t.label}" id="${t.id}" enabled=${t.enabled}`, t.getSettings());
-		}
-	}
-
 	navigator.mediaDevices.getDisplayMedia = async function (opts) {
 		const stream = await original.call(this, opts);
 		console.log("Setting stream's content hint and audio device");
-
-		const videoLabel = stream.getVideoTracks()[0]?.label;
-		console.log(`[Screenshare] getDisplayMedia resolved. video track label="${videoLabel}"`);
-		logAudioTracks("after getDisplayMedia", stream);
 
 		const settings = window.screenshareSettings;
 		settings.width = Math.round(settings.resolution * (screen.width / screen.height));
@@ -318,12 +270,10 @@ export function patchScreenshare() {
 			// A user gesture just happened (the share was initiated), so this is the
 			// best moment to make sure the sink's context is actually running.
 			loopbackSink?.kick();
-			console.log(`[SS-DIAG] Injected winloopback audio track label="${loopbackTrack.label}" state=${loopbackTrack.readyState}`, loopbackTrack.getSettings());
+			console.log("[Screenshare] Injected per-process loopback audio track");
 		} else if (isWindows) {
-			console.warn("[SS-DIAG] No winloopback sink at getDisplayMedia time — share will have NO audio. (winLoopback:start never arrived within 2000ms?)");
+			console.warn("[Screenshare] No winloopback sink at getDisplayMedia time — share will have no audio.");
 		}
-
-		logAudioTracks("final stream", stream);
 
 		return stream;
 	};
